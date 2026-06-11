@@ -1,0 +1,227 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum DenunciaStatus {
+  PENDENTE
+  EM_ANALISE
+  APROVADA
+  REJEITADA
+  RESOLVIDA
+}
+
+enum AuditAction {
+  LOGIN
+  DELETE
+  STATUS_CHANGE
+  APPROVAL
+  REJECTION
+  UPDATE
+  CREATE
+}
+
+enum NotificationType {
+  DENUNCIA_APROVADA
+  RESPOSTA_ADMIN
+  DENUNCIA_RESOLVIDA
+  COMENTARIO_RECEBIDO
+  APOIO_RECEBIDO
+}
+
+model User {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  password         String
+  name             String
+  avatarUrl        String?
+  role             UserRole  @default(USER)
+  blocked          Boolean   @default(false)
+  resetToken       String?
+  resetTokenExpiry DateTime?
+  refreshToken     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  denuncias     Denuncia[]
+  comentarios   Comentario[]
+  apoios        Apoio[]
+  notificacoes  Notificacao[]
+  auditorias    Auditoria[]
+
+  @@index([email])
+  @@index([deletedAt])
+  @@index([role])
+  @@map("users")
+}
+
+model Categoria {
+  id        String    @id @default(uuid())
+  nome      String    @unique
+  slug      String    @unique
+  descricao String?
+  icone     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  denuncias Denuncia[]
+
+  @@index([slug])
+  @@index([deletedAt])
+  @@map("categorias")
+}
+
+model Denuncia {
+  id          String         @id @default(uuid())
+  slug        String         @unique
+  titulo      String?
+  descricao   String
+  bairro      String
+  endereco    String?
+  latitude    Float?
+  longitude   Float?
+  anonima     Boolean        @default(false)
+  status      DenunciaStatus @default(PENDENTE)
+  categoriaId String
+  autorId     String?
+  duplicateOf String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  deletedAt   DateTime?
+
+  categoria    Categoria                 @relation(fields: [categoriaId], references: [id])
+  autor        User?                     @relation(fields: [autorId], references: [id])
+  anexos       Anexo[]
+  comentarios  Comentario[]
+  apoios       Apoio[]
+  historico    DenunciaStatusHistorico[]
+  notificacoes Notificacao[]
+
+  @@index([bairro])
+  @@index([status])
+  @@index([categoriaId])
+  @@index([createdAt])
+  @@index([deletedAt])
+  @@index([slug])
+  @@index([autorId])
+  @@map("denuncias")
+}
+
+model DenunciaStatusHistorico {
+  id          String         @id @default(uuid())
+  denunciaId  String
+  status      DenunciaStatus
+  observacao  String?
+  alteradoPor String?
+  createdAt   DateTime       @default(now())
+
+  denuncia Denuncia @relation(fields: [denunciaId], references: [id], onDelete: Cascade)
+
+  @@index([denunciaId])
+  @@index([createdAt])
+  @@map("denuncia_status_historico")
+}
+
+model Anexo {
+  id         String    @id @default(uuid())
+  denunciaId String
+  url        String
+  publicId   String
+  principal  Boolean   @default(false)
+  ordem      Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  denuncia Denuncia @relation(fields: [denunciaId], references: [id], onDelete: Cascade)
+
+  @@index([denunciaId])
+  @@index([deletedAt])
+  @@map("anexos")
+}
+
+model Comentario {
+  id         String    @id @default(uuid())
+  denunciaId String
+  autorId    String
+  conteudo   String
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  denuncia Denuncia @relation(fields: [denunciaId], references: [id], onDelete: Cascade)
+  autor    User     @relation(fields: [autorId], references: [id])
+
+  @@index([denunciaId])
+  @@index([autorId])
+  @@index([deletedAt])
+  @@map("comentarios")
+}
+
+model Apoio {
+  id         String    @id @default(uuid())
+  denunciaId String
+  usuarioId  String
+  createdAt  DateTime  @default(now())
+  deletedAt  DateTime?
+
+  denuncia Denuncia @relation(fields: [denunciaId], references: [id], onDelete: Cascade)
+  usuario  User     @relation(fields: [usuarioId], references: [id])
+
+  @@unique([denunciaId, usuarioId])
+  @@index([denunciaId])
+  @@index([usuarioId])
+  @@index([deletedAt])
+  @@map("apoios")
+}
+
+model Notificacao {
+  id         String           @id @default(uuid())
+  usuarioId  String
+  denunciaId String?
+  tipo       NotificationType
+  titulo     String
+  mensagem   String
+  lida       Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  deletedAt  DateTime?
+
+  usuario  User      @relation(fields: [usuarioId], references: [id])
+  denuncia Denuncia? @relation(fields: [denunciaId], references: [id])
+
+  @@index([usuarioId])
+  @@index([lida])
+  @@index([deletedAt])
+  @@map("notificacoes")
+}
+
+model Auditoria {
+  id         String      @id @default(uuid())
+  usuarioId  String?
+  acao       AuditAction
+  entidade   String
+  entidadeId String?
+  detalhes   Json?
+  ip         String?
+  createdAt  DateTime    @default(now())
+
+  usuario User? @relation(fields: [usuarioId], references: [id])
+
+  @@index([acao])
+  @@index([entidade])
+  @@index([createdAt])
+  @@index([usuarioId])
+  @@map("auditorias")
+}
