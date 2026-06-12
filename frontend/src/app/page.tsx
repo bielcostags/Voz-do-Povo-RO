@@ -56,7 +56,7 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    setPage(1);
+    setPage (1);
     fetchDenuncias(1, true);
   }, [fetchDenuncias]);
 
